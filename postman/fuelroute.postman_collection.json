@@ -1,0 +1,457 @@
+{
+  "info": {
+    "name": "Fuel Route API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/health/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. New York to Los Angeles",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const plan = pm.response.json();",
+              "pm.test(\"at most three map API calls\", () => pm.expect(plan.meta.external_api_calls).to.be.at.most(3));",
+              "pm.test(\"total equals the sum of the stops\", () => {",
+              "  const sum = plan.fuel_stops.reduce((t, s) => t + s.cost, 0);",
+              "  pm.expect(plan.summary.total_fuel_cost).to.be.closeTo(sum, 0.001);",
+              "});",
+              "pm.test(\"no leg is longer than 500 miles\", () => {",
+              "  const miles = [0, ...plan.fuel_stops.map(s => s.route_mile), plan.route.distance_miles];",
+              "  miles.slice(1).forEach((m, i) => pm.expect(m - miles[i]).to.be.at.most(500.1));",
+              "});",
+              "// Open the \"Visualize\" tab to see the route and stops on a map.",
+              "pm.visualizer.set(`",
+              "<link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">",
+              "<div id=\"map\" style=\"height:520px\"></div>",
+              "<script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>",
+              "<script>",
+              "pm.getData((error, plan) => {",
+              "  const map = L.map(\"map\");",
+              "  L.tileLayer(\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\").addTo(map);",
+              "  const line = L.geoJSON(plan.route.geometry).addTo(map);",
+              "  map.fitBounds(line.getBounds());",
+              "  plan.fuel_stops.forEach((s) => {",
+              "    const label = document.createElement(\"div\");",
+              "    label.textContent = s.sequence + \". \" + s.station.name + \" - $\" + s.cost.toFixed(2);",
+              "    L.marker([s.station.latitude, s.station.longitude]).bindPopup(label).addTo(map);",
+              "  });",
+              "});",
+              "</script>`, plan);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Same trip again (cached, no external call)",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"served from cache\", () => pm.expect(pm.response.json().meta.external_api_calls).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Same trip, lowest possible fuel bill",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\",\n  \"stop_penalty_usd\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Safety reserve of 50 miles",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Denver, CO\",\n  \"reserve_miles\": 50\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "const plan = pm.response.json();",
+              "pm.test(\"at most three map API calls\", () => pm.expect(plan.meta.external_api_calls).to.be.at.most(3));",
+              "pm.test(\"total equals the sum of the stops\", () => {",
+              "  const sum = plan.fuel_stops.reduce((t, s) => t + s.cost, 0);",
+              "  pm.expect(plan.summary.total_fuel_cost).to.be.closeTo(sum, 0.001);",
+              "});",
+              "pm.test(\"no leg is longer than 500 miles\", () => {",
+              "  const miles = [0, ...plan.fuel_stops.map(s => s.route_mile), plan.route.distance_miles];",
+              "  miles.slice(1).forEach((m, i) => pm.expect(m - miles[i]).to.be.at.most(500.1));",
+              "});",
+              "// Open the \"Visualize\" tab to see the route and stops on a map.",
+              "pm.visualizer.set(`",
+              "<link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">",
+              "<div id=\"map\" style=\"height:520px\"></div>",
+              "<script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>",
+              "<script>",
+              "pm.getData((error, plan) => {",
+              "  const map = L.map(\"map\");",
+              "  L.tileLayer(\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\").addTo(map);",
+              "  const line = L.geoJSON(plan.route.geometry).addTo(map);",
+              "  map.fitBounds(line.getBounds());",
+              "  plan.fuel_stops.forEach((s) => {",
+              "    const label = document.createElement(\"div\");",
+              "    label.textContent = s.sequence + \". \" + s.station.name + \" - $\" + s.cost.toFixed(2);",
+              "    L.marker([s.station.latitude, s.station.longitude]).bindPopup(label).addTo(map);",
+              "  });",
+              "});",
+              "</script>`, plan);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Short trip on a full tank costs nothing",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\",\n  \"start_fuel_percent\": 100\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"no stops\", () => pm.expect(pm.response.json().fuel_stops).to.have.length(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Cheapest stations in Texas",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-stations/?state=TX&ordering=price"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Error: outside the USA",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"51.5074,-0.1278\",\n  \"finish\": \"Dallas, TX\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"outside_usa\", () => pm.expect(pm.response.json().error.code).to.eql(\"outside_usa\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Error: invalid input",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"\",\n  \"finish\": \"Dallas, TX\",\n  \"start_fuel_percent\": 150\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"validation_error\", () => pm.expect(pm.response.json().error.code).to.eql(\"validation_error\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Error: no drivable route (Hawaii)",
+      "request": {
+        "method": "POST",
+        "description": "",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/fuel-plans/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Honolulu, HI\",\n  \"finish\": \"Dallas, TX\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"422\", () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Name a point picked on a map",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/places/nearest/?lat=35.222&lon=-101.8313"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"named\", () => pm.expect(pm.response.json().label).to.eql(\"Near Amarillo, TX\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

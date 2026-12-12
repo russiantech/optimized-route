@@ -1,0 +1,32 @@
+# Manual check against the real routing and geocoding services.
+name: Live smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        default: New York, NY
+      finish:
+        default: Los Angeles, CA
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      START: ${{ inputs.start }}
+      FINISH: ${{ inputs.finish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python manage.py migrate --noinput
+      - run: python manage.py load_fuel_stations
+      - run: python manage.py smoke_test --start "$START" --finish "$FINISH"
