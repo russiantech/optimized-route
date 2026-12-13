@@ -207,6 +207,7 @@ Configuration is by environment variable:
 |---|---|
 | [docs/UNDERSTANDING.md](docs/UNDERSTANDING.md) | The project at its core, each integration and why, and how to explain it to non-technical people |
 | [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | How AI was used and kept under control |
+| [docs/DEMO.md](docs/DEMO.md) | Presentation guide: architecture, tools, requirement mapping, Loom script |
 | [docs/DESIGN.md](docs/DESIGN.md) | Architecture decisions |
 | [docs/TESTING.md](docs/TESTING.md) | Automated tests, Swagger and Postman demo, manual checks |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Vercel, Postgres, environment variables, CI |

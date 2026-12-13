@@ -75,3 +75,14 @@ turn off Git deployments in the Vercel projects to avoid deploying twice.
   use a paid provider for real traffic (`OSRM_BASE_URL`).
 - The 500 MB bundle limit is why the API uses plain SQL for PostGIS and keeps
   dependencies minimal (SciPy is the largest at about 80 MB).
+
+## Troubleshooting a Vercel deploy
+
+| Symptom | Cause and fix |
+|---|---|
+| Build log says `Installing required dependencies from pyproject.toml` and then `ModuleNotFoundError: No module named 'django'` | Vercel reads `pyproject.toml` first, and one with no `[project]` dependencies installs nothing. The backend therefore keeps its tool settings in `pytest.ini`, `ruff.toml` and `.coveragerc`, and has **no** `pyproject.toml`. Do not add one unless it lists every runtime dependency. |
+| The client shows "The server could not be reached" | Open the API URL in a browser. If it shows a Vercel login page, Deployment Protection is on for that URL: branch URLs such as `…-git-main-….vercel.app` are protected by default. Use the project's production domain (Project > Settings > Domains) for `VITE_API_URL`, and under Settings > Deployment Protection turn protection off for production (or choose "Only preview deployments"). Redeploy the client after changing `VITE_API_URL`. |
+| Browser console shows a CORS error | Put the client's exact origin (scheme and host, no trailing slash, no path) in the API's `CORS_ALLOWED_ORIGINS`, then redeploy the API. |
+| API returns 400 `DisallowedHost` | The hostname you called is not in `ALLOWED_HOSTS`. Vercel's own hostnames are added automatically; add custom domains yourself. |
+| API returns 500 on startup | `SECRET_KEY` is missing (it is mandatory when `DEBUG` is false), or `DATABASE_URL` is wrong. Read the function logs. |
+| Health check shows `stations: 0` | The database is empty. Run `migrate` and `load_fuel_stations` once against it (section 2). |
